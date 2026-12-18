@@ -1,0 +1,34 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" fill="none">
+  <defs>
+    <linearGradient id="sakina-bg" x1="64" y1="32" x2="448" y2="480" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#136A58" />
+      <stop offset="52%" stop-color="#0E5A4A" />
+      <stop offset="100%" stop-color="#083B30" />
+    </linearGradient>
+    <linearGradient id="sakina-gold" x1="160" y1="96" x2="352" y2="416" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#F3DC99" />
+      <stop offset="50%" stop-color="#D9B45B" />
+      <stop offset="100%" stop-color="#A67B1E" />
+    </linearGradient>
+  </defs>
+  <rect width="512" height="512" rx="112" fill="url(#sakina-bg)" />
+  <path
+    d="M128 408 V224 C128 148 184 102 256 76 C328 102 384 148 384 224 V408 Z"
+    stroke="url(#sakina-gold)"
+    stroke-width="20"
+    stroke-linecap="round"
+    stroke-linejoin="round"
+    fill="rgba(9, 65, 53, 0.45)"
+  />
+  <path
+    d="M158 386 V230 C158 168 202 129 256 108 C310 129 354 168 354 230 V386"
+    stroke="url(#sakina-gold)"
+    stroke-opacity="0.45"
+    stroke-width="8"
+    stroke-linecap="round"
+  />
+  <path d="M256 138 L266 154 L256 170 L246 154 Z" fill="url(#sakina-gold)" />
+  <rect x="200" y="246" width="24" height="84" rx="12" fill="url(#sakina-gold)" />
+  <rect x="244" y="210" width="24" height="128" rx="12" fill="url(#sakina-gold)" />
+  <rect x="288" y="246" width="24" height="84" rx="12" fill="url(#sakina-gold)" />
+</svg>
