@@ -13,7 +13,7 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -31,14 +31,14 @@ jobs:
           fi
       - name: Build web assets
         run: npm run build
-      - name: Accept Android SDK licenses & install stable SDK 35/36
+      - name: Accept Android SDK licenses & install Android SDK 35/36/37
         run: |
           SDK_ROOT="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
           SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
           if [ -x "$SDKMANAGER" ]; then
             set +o pipefail
             yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-            "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platforms;android-35" "build-tools;35.0.0" || true
+            "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" "platforms;android-36" "build-tools;36.0.0" "platforms;android-35" "build-tools;35.0.0" || true
           fi
       - name: Prepare Capacitor Android project (monotonic versionCode & locked appId)
         env:

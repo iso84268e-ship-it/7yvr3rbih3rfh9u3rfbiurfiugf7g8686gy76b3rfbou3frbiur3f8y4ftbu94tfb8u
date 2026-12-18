@@ -1,17 +1,25 @@
 import { create } from 'zustand';
 import type {
   AbLoopState,
+  AdhanVoice,
   AppMakerConfig,
   Recitation,
   ReciterProfile,
   SleepTimerState,
 } from '../types';
+import {
+  DEFAULT_ADHAN_VOICES,
+  getSelectedAdhanVoiceId,
+  setSelectedAdhanVoiceId as persistSelectedAdhanVoiceId,
+} from '../data/adhanVoices';
 import { DEFAULT_MAKER_CONFIG, DEFAULT_RECITER_PROFILE } from '../services/firebase';
 
 interface PlayerStoreState {
   recitations: Recitation[];
   reciterProfile: ReciterProfile;
   makerConfig: AppMakerConfig;
+  adhanVoices: AdhanVoice[];
+  selectedAdhanVoiceId: string | null;
   selectedSurahNumber: number;
   deepLinkAyah: number | null;
   resolvedAudioUrl: string;
@@ -24,6 +32,8 @@ interface PlayerStoreState {
   setRecitations: (recs: Recitation[]) => void;
   setReciterProfile: (profile: ReciterProfile) => void;
   setMakerConfig: (config: AppMakerConfig) => void;
+  setAdhanVoices: (voices: AdhanVoice[]) => void;
+  setSelectedAdhanVoiceId: (id: string) => void;
   setSelectedSurahNumber: (surahNumber: number) => void;
   setDeepLinkAyah: (ayah: number | null) => void;
   setResolvedAudioUrl: (url: string) => void;
@@ -53,6 +63,8 @@ export const usePlayerStore = create<PlayerStoreState>((set) => ({
   recitations: [],
   reciterProfile: DEFAULT_RECITER_PROFILE,
   makerConfig: DEFAULT_MAKER_CONFIG,
+  adhanVoices: DEFAULT_ADHAN_VOICES,
+  selectedAdhanVoiceId: getSelectedAdhanVoiceId(),
   selectedSurahNumber: 1,
   deepLinkAyah: null,
   resolvedAudioUrl: '',
@@ -65,6 +77,11 @@ export const usePlayerStore = create<PlayerStoreState>((set) => ({
   setRecitations: (recitations) => set({ recitations }),
   setReciterProfile: (reciterProfile) => set({ reciterProfile }),
   setMakerConfig: (makerConfig) => set({ makerConfig }),
+  setAdhanVoices: (adhanVoices) => set({ adhanVoices }),
+  setSelectedAdhanVoiceId: (selectedAdhanVoiceId) => {
+    persistSelectedAdhanVoiceId(selectedAdhanVoiceId);
+    set({ selectedAdhanVoiceId });
+  },
   setSelectedSurahNumber: (selectedSurahNumber) => set({ selectedSurahNumber }),
   setDeepLinkAyah: (deepLinkAyah) => set({ deepLinkAyah }),
   setResolvedAudioUrl: (resolvedAudioUrl) => set({ resolvedAudioUrl }),

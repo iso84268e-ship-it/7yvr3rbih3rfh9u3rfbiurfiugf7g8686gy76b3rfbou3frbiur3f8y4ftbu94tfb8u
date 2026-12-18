@@ -280,3 +280,27 @@ export interface AzkarCategory {
   icon: string;
   items: AzkarItem[];
 }
+
+export type AdhanCategory =
+  | 'haramain'
+  | 'egypt'
+  | 'aqsa'
+  | 'gulf'
+  | 'maghreb'
+  | 'custom';
+
+export interface AdhanVoice {
+  id: string;
+  name: string;
+  muezzin?: string;
+  location?: string;
+  category: AdhanCategory;
+  audioUrl: string;
+  storagePath?: string;
+  enabled: boolean;
+  isDefault?: boolean;
+  isBuiltIn?: boolean;
+  createdAt?: number;
+  updatedAt?: number;
+}
+

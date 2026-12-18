@@ -30,6 +30,10 @@ service firebase.storage {
       return isSignedIn() && isVerifiedIfEmailProvider() && (isOwnerEmail() || (hasRoleDoc() && roleDocValue() in ['owner', 'reader']) || (!hasRoleDoc() && (request.auth.token.get('role', null) in ['owner', 'reader'] || isBootstrapReaderEmail())));
     }
 
+    function isOwnerOnly() {
+      return isSignedIn() && isVerifiedIfEmailProvider() && (isOwnerEmail() || (hasRoleDoc() && roleDocValue() == 'owner'));
+    }
+
     match /recitations/{allPaths=**} {
       allow read: if true;
       allow write: if isAuthorizedUploader() && request.resource != null && request.resource.size <= 150 * 1024 * 1024 && (request.resource.contentType.matches('audio/.*') || request.resource.contentType == 'application/ogg');
@@ -40,6 +44,12 @@ service firebase.storage {
       allow read: if true;
       allow write: if isAuthorizedUploader() && request.resource != null && request.resource.size <= 10 * 1024 * 1024 && request.resource.contentType.matches('image/.*');
       allow delete: if isAuthorizedUploader();
+    }
+
+    match /adhan/{allPaths=**} {
+      allow read: if true;
+      allow write: if isOwnerOnly() && request.resource != null && request.resource.size <= 25 * 1024 * 1024 && (request.resource.contentType.matches('audio/.*') || request.resource.contentType == 'application/ogg');
+      allow delete: if isOwnerOnly();
     }
   }
 }

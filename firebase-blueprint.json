@@ -141,6 +141,25 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["updatedAt"]
+    },
+    "AdhanVoice": {
+      "title": "AdhanVoice",
+      "description": "Curated and owner-uploaded Adhan muezzin audio tracks",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "muezzin": { "type": "string" },
+        "location": { "type": "string" },
+        "category": { "type": "string", "enum": ["haramain", "egypt", "aqsa", "gulf", "maghreb", "custom"] },
+        "audioUrl": { "type": "string" },
+        "storagePath": { "type": "string" },
+        "enabled": { "type": "boolean" },
+        "isDefault": { "type": "boolean" },
+        "isBuiltIn": { "type": "boolean" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["name", "audioUrl"]
     }
   },
   "firestore": {
@@ -154,6 +173,7 @@
     "/orphans/{orphanId}": { "schema": "OrphanAsset", "description": "Orphaned Storage cleanup queue" },
     "/alignmentJobs/{jobId}": { "schema": "AlignmentJob", "description": "Forced-alignment status logs" },
     "/notifications/{notifId}": { "schema": "object", "description": "Follower notifications" },
-    "/auditLogs/{logId}": { "schema": "AuditLog", "description": "Admin audit trail" }
+    "/auditLogs/{logId}": { "schema": "AuditLog", "description": "Admin audit trail" },
+    "/adhanVoices/{voiceId}": { "schema": "AdhanVoice", "description": "Curated and owner-uploaded Adhan voices" }
   }
 }

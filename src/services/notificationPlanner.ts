@@ -9,6 +9,7 @@ import {
 
 const INBOX_STORAGE_KEY = 'fareed_notif_inbox_v3';
 const ANDROID_CHANNEL_ID = 'sakina_prayer_v1';
+export const ADHAN_ACTION_TYPE_ID = 'ADHAN_ALERT';
 
 export interface NotificationInboxItem {
   id: string;
@@ -26,6 +27,16 @@ export interface NotificationPlanSummary {
   exactAlarmHint?: string;
   message: string;
 }
+
+export interface AdhanNotificationCallbacks {
+  onPlayPrayer?: (prayerLabel: string, prayerKey?: string) => void;
+  onStopAdhan?: () => void;
+  onSnoozeAdhan?: (prayerLabel: string, minutes: number) => void;
+  onOpenPrayer?: () => void;
+}
+
+let actionsRegistered = false;
+let webSnoozeTimerId: number | null = null;
 
 export function loadNotificationInbox(): NotificationInboxItem[] {
   try {
@@ -64,7 +75,7 @@ export function markInboxAllRead(): NotificationInboxItem[] {
   return next;
 }
 
-const PRAYER_LABELS: Record<Exclude<PrayerNameKey, 'sunrise'>, string> = {
+export const PRAYER_LABELS: Record<Exclude<PrayerNameKey, 'sunrise'>, string> = {
   fajr: 'أذان الفجر',
   dhuhr: 'أذان الظهر',
   asr: 'أذان العصر',
@@ -93,9 +104,215 @@ export async function getNotificationPermissionState(): Promise<NotificationPerm
   return 'unsupported';
 }
 
+export async function registerAdhanNotificationActions(): Promise<void> {
+  if (!Capacitor.isNativePlatform() || actionsRegistered) return;
+  try {
+    await LocalNotifications.registerActionTypes({
+      types: [
+        {
+          id: ADHAN_ACTION_TYPE_ID,
+          actions: [
+            {
+              id: 'stop_adhan',
+              title: 'إيقاف الأذان',
+              destructive: true,
+            },
+            {
+              id: 'snooze_5m',
+              title: 'تأجيل ٥ دقائق',
+            },
+            {
+              id: 'open_prayer',
+              title: 'فتح المواقيت',
+              foreground: true,
+            },
+          ],
+        },
+      ],
+    });
+    actionsRegistered = true;
+  } catch {
+    // Non-blocking on platforms that do not support action types
+  }
+}
+
+export function attachAdhanNotificationActionListener(
+  callbacks: AdhanNotificationCallbacks
+): () => void {
+  if (!Capacitor.isNativePlatform()) {
+    return () => {};
+  }
+
+  void registerAdhanNotificationActions();
+
+  let actionHandle: { remove: () => Promise<void> } | null = null;
+  let recvHandle: { remove: () => Promise<void> } | null = null;
+  let disposed = false;
+
+  LocalNotifications.addListener('localNotificationActionPerformed', (event) => {
+    const extra = (event.notification?.extra || {}) as {
+      type?: string;
+      prayerKey?: string;
+      label?: string;
+    };
+    const label = extra.label || event.notification?.title || 'حان وقت الأذان';
+    if (event.actionId === 'stop_adhan') {
+      callbacks.onStopAdhan?.();
+      return;
+    }
+    if (event.actionId === 'snooze_5m') {
+      callbacks.onSnoozeAdhan?.(label, 5);
+      return;
+    }
+    if (event.actionId === 'open_prayer') {
+      callbacks.onOpenPrayer?.();
+      return;
+    }
+    // Tapping notification body itself
+    if (extra.type === 'adhan') {
+      callbacks.onPlayPrayer?.(label, extra.prayerKey);
+      callbacks.onOpenPrayer?.();
+    }
+  })
+    .then((handle) => {
+      if (disposed) void handle.remove();
+      else actionHandle = handle;
+    })
+    .catch(() => {});
+
+  LocalNotifications.addListener('localNotificationReceived', (notif) => {
+    const extra = (notif.extra || {}) as {
+      type?: string;
+      prayerKey?: string;
+      label?: string;
+    };
+    if (extra.type === 'adhan') {
+      callbacks.onPlayPrayer?.(extra.label || notif.title || 'حان وقت الأذان', extra.prayerKey);
+    }
+  })
+    .then((handle) => {
+      if (disposed) void handle.remove();
+      else recvHandle = handle;
+    })
+    .catch(() => {});
+
+  return () => {
+    disposed = true;
+    if (actionHandle) void actionHandle.remove();
+    if (recvHandle) void recvHandle.remove();
+  };
+}
+
+export function clearPendingWebSnooze(): void {
+  if (webSnoozeTimerId !== null) {
+    window.clearTimeout(webSnoozeTimerId);
+    webSnoozeTimerId = null;
+  }
+}
+
+export async function scheduleSnoozedAdhanNotification(
+  prayerLabel: string,
+  minutes = 5,
+  onWebFire?: () => void
+): Promise<{ ok: boolean; message: string }> {
+  const safeMinutes = Math.max(1, Math.min(60, Math.round(minutes)));
+  const fireAt = new Date(Date.now() + safeMinutes * 60_000);
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await registerAdhanNotificationActions();
+      await LocalNotifications.schedule({
+        notifications: [
+          {
+            id: 9500 + Math.floor(Math.random() * 400),
+            title: `تذكير: ${prayerLabel}`,
+            body: `تأجيل لمدة ${safeMinutes} دقائق · حيّ على الصلاة`,
+            channelId: ANDROID_CHANNEL_ID,
+            actionTypeId: ADHAN_ACTION_TYPE_ID,
+            extra: { type: 'adhan', label: prayerLabel },
+            schedule: { at: fireAt, allowWhileIdle: true },
+          },
+        ],
+      });
+      return {
+        ok: true,
+        message: `سيُعاد تنبيه ${prayerLabel} بعد ${safeMinutes} دقائق.`,
+      };
+    } catch {
+      return { ok: false, message: 'تعذّر جدولة التأجيل على الجهاز.' };
+    }
+  }
+
+  clearPendingWebSnooze();
+  webSnoozeTimerId = window.setTimeout(() => {
+    webSnoozeTimerId = null;
+    onWebFire?.();
+  }, safeMinutes * 60_000);
+  return {
+    ok: true,
+    message: `تم تأجيل تنبيه ${prayerLabel} لمدة ${safeMinutes} دقائق.`,
+  };
+}
+
+export async function triggerWebAdhanNotification(
+  title: string,
+  body: string,
+  options?: { onClick?: () => void }
+): Promise<boolean> {
+  if (typeof window === 'undefined' || !('Notification' in window)) return false;
+  if (Notification.permission !== 'granted') return false;
+
+  const iconUrl = `${import.meta.env.BASE_URL || '/'}app-icon-512.png`;
+
+  try {
+    if ('serviceWorker' in navigator) {
+      const reg = await navigator.serviceWorker.getRegistration();
+      if (reg && typeof reg.showNotification === 'function') {
+        await reg.showNotification(title, {
+          body,
+          icon: iconUrl,
+          badge: iconUrl,
+          tag: 'fareed-adhan-alert',
+          requireInteraction: true,
+          renotify: true,
+          actions: [
+            { action: 'stop_adhan', title: 'إيقاف الأذان' },
+            { action: 'snooze_5m', title: 'تأجيل ٥ دقائق' },
+          ],
+          data: { type: 'adhan', label: title },
+        } as NotificationOptions);
+        return true;
+      }
+    }
+  } catch {
+    // Fallback to classic Notification API below
+  }
+
+  try {
+    const notif = new Notification(title, {
+      body,
+      icon: iconUrl,
+      tag: 'fareed-adhan-alert',
+      requireInteraction: true,
+    });
+    notif.onclick = () => {
+      try {
+        window.focus();
+      } catch {
+        // ignore
+      }
+      options?.onClick?.();
+      notif.close();
+    };
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Deterministic 7-day notification planner.
- * Native Capacitor: ensures Android notification channel, requests permissions cleanly,
+ * Native Capacitor: ensures Android notification channel, registers interactive action buttons,
  * clears stale schedules, and schedules up to 7 rolling days of calculated prayer times + Azkar.
  * Web browser: requests Notification API permission and reports browser limitations honestly.
  */
@@ -124,12 +341,14 @@ export async function planRollingNotifications(options: {
         await LocalNotifications.createChannel({
           id: ANDROID_CHANNEL_ID,
           name: 'مواقيت الصلاة والأذكار',
-          description: 'تنبيهات الأذان وأذكار الصباح والمساء',
-          importance: 4,
+          description: 'تنبيهات الأذان وأذكار الصباح والمساء مع أزرار التحكم',
+          importance: 5,
           visibility: 1,
           vibration: true,
         }).catch(() => {});
       }
+
+      await registerAdhanNotificationActions();
 
       const pending = await LocalNotifications.getPending();
       if (pending.notifications.length > 0) {
@@ -148,6 +367,8 @@ export async function planRollingNotifications(options: {
         title: string;
         body: string;
         channelId: string;
+        actionTypeId?: string;
+        extra?: Record<string, unknown>;
         schedule: { at: Date; allowWhileIdle?: boolean };
       }> = [];
 
@@ -175,6 +396,8 @@ export async function planRollingNotifications(options: {
               title: `حان وقت ${PRAYER_LABELS[key]}`,
               body: `${city.name} · حيّ على الصلاة`,
               channelId: ANDROID_CHANNEL_ID,
+              actionTypeId: ADHAN_ACTION_TYPE_ID,
+              extra: { type: 'adhan', prayerKey: key, label: PRAYER_LABELS[key] },
               schedule: { at: new Date(ts), allowWhileIdle: true },
             });
           }
@@ -222,7 +445,7 @@ export async function planRollingNotifications(options: {
         scheduledCount: notifications.length,
         daysCovered: days,
         mode: 'native-local',
-        message: `تمت جدولة ${notifications.length} تنبيهًا لـ ${days} أيام قادمة بنجاح.`,
+        message: `تمت جدولة ${notifications.length} تنبيهًا بأزرار تحكم للأذان لـ ${days} أيام قادمة.`,
       };
     } catch {
       return {
@@ -260,7 +483,7 @@ export async function planRollingNotifications(options: {
       daysCovered: 1,
       mode: 'web-notification',
       message:
-        'تنبيهات المتصفح مفعّلة أثناء بقاء التبويب نشطًا. لتنبيهات الخلفية والشاشة مغلقة استخدم نسخة التطبيق المثبتة.',
+        'تنبيهات المتصفح مفعّلة مع شريط تحكم الأذان الفوري أثناء بقاء التطبيق مفتوحًا.',
     };
   }
 

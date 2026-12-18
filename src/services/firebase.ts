@@ -37,9 +37,16 @@ import {
   increment,
   type Firestore,
 } from 'firebase/firestore';
-import { getStorage, ref, uploadBytesResumable, getDownloadURL } from 'firebase/storage';
+import {
+  getStorage,
+  ref,
+  uploadBytesResumable,
+  getDownloadURL,
+  deleteObject,
+} from 'firebase/storage';
 import firebaseConfig from '../../firebase-applet-config.json';
 import type {
+  AdhanVoice,
   AppMakerConfig,
   AuditLogEntry,
   Recitation,
@@ -48,6 +55,7 @@ import type {
   UserProfile,
   UserRole,
 } from '../types';
+import { DEFAULT_ADHAN_VOICES, mergeAdhanVoices } from '../data/adhanVoices';
 import { getShareableAppUrl, isNativePlatform } from '../platform';
 import { migrateLegacyTimings } from '../utils/quranSync';
 
@@ -996,6 +1004,114 @@ export async function uploadReciterImageToStorage(
         try {
           const url = await getDownloadURL(uploadTask.snapshot.ref);
           resolve(url);
+        } catch (err) {
+          reject(err);
+        }
+      }
+    );
+  });
+}
+
+export function subscribeToAdhanVoices(onChange: (voices: AdhanVoice[]) => void): () => void {
+  const q = collection(db, 'adhanVoices');
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const cloudList: AdhanVoice[] = snapshot.docs.map((d) => {
+        const data = d.data() as Omit<AdhanVoice, 'id'>;
+        return {
+          ...data,
+          id: d.id,
+        };
+      });
+      onChange(mergeAdhanVoices(cloudList));
+    },
+    () => {
+      onChange(DEFAULT_ADHAN_VOICES);
+    }
+  );
+}
+
+export async function saveAdhanVoice(voice: AdhanVoice): Promise<void> {
+  const refDoc = doc(db, 'adhanVoices', voice.id);
+  const now = Date.now();
+  const payload: Record<string, unknown> = {
+    name: voice.name.trim().slice(0, 120),
+    audioUrl: voice.audioUrl.trim().slice(0, 2048),
+    category: voice.category || 'custom',
+    enabled: voice.enabled !== false,
+    isDefault: Boolean(voice.isDefault),
+    isBuiltIn: Boolean(voice.isBuiltIn),
+    updatedAt: now,
+  };
+  if (voice.muezzin?.trim()) payload.muezzin = voice.muezzin.trim().slice(0, 120);
+  if (voice.location?.trim()) payload.location = voice.location.trim().slice(0, 160);
+  if (voice.storagePath) payload.storagePath = voice.storagePath;
+  if (voice.createdAt) {
+    payload.createdAt = voice.createdAt;
+  } else {
+    payload.createdAt = now;
+  }
+  await setDoc(refDoc, payload, { merge: true });
+}
+
+export async function setDefaultAdhanVoiceInCloud(
+  targetVoice: AdhanVoice,
+  allVoices: AdhanVoice[]
+): Promise<void> {
+  const now = Date.now();
+  const tasks: Array<Promise<void>> = [];
+  for (const v of allVoices) {
+    if (v.id === targetVoice.id) {
+      tasks.push(saveAdhanVoice({ ...v, isDefault: true, enabled: true, updatedAt: now }));
+    } else if (v.isDefault) {
+      tasks.push(saveAdhanVoice({ ...v, isDefault: false, updatedAt: now }));
+    }
+  }
+  await Promise.all(tasks);
+}
+
+export async function deleteAdhanVoice(voice: AdhanVoice): Promise<void> {
+  await deleteDoc(doc(db, 'adhanVoices', voice.id));
+  if (voice.storagePath) {
+    try {
+      await deleteObject(ref(storage, voice.storagePath));
+    } catch {
+      // Non-blocking if file was already removed from Storage
+    }
+  }
+}
+
+export async function uploadAdhanAudioToStorage(
+  file: File | Blob,
+  fileName: string,
+  onProgress?: (percent: number) => void
+): Promise<{ audioUrl: string; storagePath: string }> {
+  const safeName = fileName
+    .toLowerCase()
+    .replace(/[^a-z0-9._-]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64) || 'adhan.mp3';
+  const storagePath = `adhan/${Date.now()}_${safeName}`;
+  const storageRef = ref(storage, storagePath);
+  const uploadTask = uploadBytesResumable(storageRef, file, {
+    contentType: file.type || 'audio/mpeg',
+  });
+
+  return new Promise((resolve, reject) => {
+    uploadTask.on(
+      'state_changed',
+      (snapshot) => {
+        const pct = snapshot.totalBytes
+          ? Math.round((snapshot.bytesTransferred / snapshot.totalBytes) * 100)
+          : 0;
+        onProgress?.(pct);
+      },
+      (err) => reject(err),
+      async () => {
+        try {
+          const audioUrl = await getDownloadURL(uploadTask.snapshot.ref);
+          resolve({ audioUrl, storagePath });
         } catch (err) {
           reject(err);
         }

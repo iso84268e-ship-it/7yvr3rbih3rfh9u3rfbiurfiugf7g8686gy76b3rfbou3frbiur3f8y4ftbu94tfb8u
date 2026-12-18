@@ -65,9 +65,9 @@ describe('Android In-Place Update, Maximum Device Compatibility & Portrait Icon 
     expect(patched).toContain('enableV3Signing true');
   });
 
-  it('targets stable Android SDK 35/36 and avoids blocking budget phones in AndroidManifest', () => {
+  it('targets compileSdk 37 with stable targetSdk 35 and avoids blocking budget phones in AndroidManifest', () => {
     const vars = patchVariablesGradle(SAMPLE_VARS);
-    expect(vars).toContain('compileSdkVersion = 36');
+    expect(vars).toContain('compileSdkVersion = 37');
     expect(vars).toContain('targetSdkVersion = 35');
 
     const manifest = patchAndroidManifest(SAMPLE_MANIFEST);
@@ -78,7 +78,7 @@ describe('Android In-Place Update, Maximum Device Compatibility & Portrait Icon 
     expect(manifest).toContain('android:required="false"');
   });
 
-  it('wires configure-android-release.mjs, stable SDK 35/36, and portrait icon sync into Android workflows', () => {
+  it('wires configure-android-release.mjs, Android SDK 35/36/37, Node 24, and portrait icon sync into Android workflows', () => {
     const androidWf = fs.readFileSync(path.join(root, '.github/workflows/android.yml'), 'utf8');
     const releaseWf = fs.readFileSync(path.join(root, '.github/workflows/release.yml'), 'utf8');
 
@@ -86,9 +86,10 @@ describe('Android In-Place Update, Maximum Device Compatibility & Portrait Icon 
       expect(wf).toContain('node scripts/configure-android-release.mjs');
       expect(wf).toContain('ANDROID_KEYSTORE_BASE64');
       expect(wf).toContain('assembleRelease');
+      expect(wf).toContain("node-version: '24'");
+      expect(wf).toContain('platforms;android-37');
       expect(wf).toContain('platforms;android-36');
       expect(wf).toContain('platforms;android-35');
-      expect(wf).not.toContain('android-37');
     }
   });
 

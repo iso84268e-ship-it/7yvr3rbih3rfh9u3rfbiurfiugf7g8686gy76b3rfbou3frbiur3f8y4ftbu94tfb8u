@@ -65,6 +65,7 @@ import { syncDynamicAppIcon } from '../utils/dynamicAppIcon';
 import { MakerSignature } from '../brand';
 import { SplashScreen } from '../components/SplashScreen';
 import { ReciterImageEditor } from '../components/ReciterImageEditor';
+import { OwnerAdhanManager } from '../components/OwnerAdhanManager';
 import {
   Button,
   EmptyState,
@@ -80,7 +81,7 @@ import {
 } from '../design/ui';
 import { usePlayerStore, useUiStore, useUserDataStore } from '../stores';
 
-type OwnerTab = 'maker' | 'users' | 'recitations' | 'orphans' | 'audit';
+type OwnerTab = 'maker' | 'users' | 'recitations' | 'adhan' | 'orphans' | 'audit';
 
 const PLATFORMS: Array<{ id: MakerPlatform; label: string; placeholder: string }> = [
   { id: 'email', label: 'البريد الإلكتروني', placeholder: 'name@example.com' },
@@ -586,10 +587,13 @@ export const OwnerPage: React.FC = () => {
             { value: 'maker', label: 'التوقيع' },
             { value: 'users', label: 'الأدوار' },
             { value: 'recitations', label: 'التلاوات' },
+            { value: 'adhan', label: 'الأذان' },
             { value: 'orphans', label: 'اليتامى' },
             { value: 'audit', label: 'التدقيق' },
           ]}
         />
+
+        {tab === 'adhan' && <OwnerAdhanManager />}
 
         {tab === 'maker' && (
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start">

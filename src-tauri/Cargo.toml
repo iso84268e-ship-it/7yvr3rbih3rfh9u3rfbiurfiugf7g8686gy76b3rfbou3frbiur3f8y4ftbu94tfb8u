@@ -7,7 +7,7 @@ edition = "2021"
 
 [lib]
 name = "fareed_hussein_quran_lib"
-crate-type = ["static_lib", "cdylib", "rlib"]
+crate-type = ["staticlib", "cdylib", "rlib"]
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

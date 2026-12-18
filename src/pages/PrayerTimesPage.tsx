@@ -4,12 +4,16 @@ import {
   Bell,
   BellOff,
   Calendar,
+  Check,
   ChevronLeft,
   ChevronRight,
   Compass,
   MapPin,
+  Play,
   Search,
   SlidersHorizontal,
+  Square,
+  Volume2,
 } from 'lucide-react';
 import {
   CALCULATION_METHOD_OPTIONS,
@@ -26,7 +30,16 @@ import {
   type PrayerNameKey,
   type StoredPrayerPrefs,
 } from '../services/prayerTimes';
-import { planRollingNotifications } from '../services/notificationPlanner';
+import {
+  planRollingNotifications,
+  triggerWebAdhanNotification,
+} from '../services/notificationPlanner';
+import {
+  ADHAN_CATEGORY_LABELS,
+  resolveActiveAdhanVoice,
+} from '../data/adhanVoices';
+import { adhanEngine, type AdhanPlaybackState } from '../services/adhanEngine';
+import type { AdhanCategory, AdhanVoice } from '../types';
 import { toArabicDigits } from '../utils/arabicNumbers';
 import { triggerHaptic } from '../platform';
 import {
@@ -39,7 +52,7 @@ import {
   Sheet,
   Surface,
 } from '../design/ui';
-import { useUiStore, useUserDataStore } from '../stores';
+import { usePlayerStore, useUiStore, useUserDataStore } from '../stores';
 
 const PRAYER_LIST: Array<{ key: PrayerNameKey; label: string }> = [
   { key: 'fajr', label: 'الفجر' },
@@ -54,17 +67,78 @@ export const PrayerTimesPage: React.FC = () => {
   const navigate = useNavigate();
   const settings = useUserDataStore((s) => s.settings);
   const updateSettings = useUserDataStore((s) => s.updateSettings);
+  const adhanVoices = usePlayerStore((s) => s.adhanVoices);
+  const selectedAdhanVoiceId = usePlayerStore((s) => s.selectedAdhanVoiceId);
+  const setSelectedAdhanVoiceId = usePlayerStore((s) => s.setSelectedAdhanVoiceId);
   const showToast = useUiStore((s) => s.showToast);
 
   const [prefs, setPrefs] = useState<StoredPrayerPrefs>(() => loadStoredPrayerPrefs());
   const [nowTick, setNowTick] = useState(() => new Date());
   const [citySheetOpen, setCitySheetOpen] = useState(false);
   const [methodSheetOpen, setMethodSheetOpen] = useState(false);
+  const [adhanSheetOpen, setAdhanSheetOpen] = useState(false);
+  const [adhanCategory, setAdhanCategory] = useState<'all' | AdhanCategory>('all');
+  const [adhanState, setAdhanState] = useState<AdhanPlaybackState>(() => adhanEngine.getState());
   const [cityQuery, setCityQuery] = useState('');
   const [cityResults, setCityResults] = useState<PrayerCity[]>([]);
   const [manualLat, setManualLat] = useState('30.0444');
   const [manualLng, setManualLng] = useState('31.2357');
   const [schedulingNotif, setSchedulingNotif] = useState(false);
+
+  useEffect(() => {
+    return adhanEngine.subscribe(setAdhanState);
+  }, []);
+
+  const enabledAdhanVoices = useMemo(
+    () => adhanVoices.filter((v) => v.enabled !== false),
+    [adhanVoices]
+  );
+
+  const activeAdhanVoice = useMemo(
+    () => resolveActiveAdhanVoice(adhanVoices, selectedAdhanVoiceId),
+    [adhanVoices, selectedAdhanVoiceId]
+  );
+
+  const filteredAdhanVoices = useMemo(
+    () =>
+      adhanCategory === 'all'
+        ? enabledAdhanVoices
+        : enabledAdhanVoices.filter((v) => v.category === adhanCategory),
+    [enabledAdhanVoices, adhanCategory]
+  );
+
+  const handleTestAdhanAlert = async () => {
+    triggerHaptic('medium', settings.hapticsEnabled);
+    const notifShown = await triggerWebAdhanNotification(
+      'حان وقت الأذان (تجربة)',
+      `${activeAdhanVoice.name} · تحكم بالإيقاف أو التأجيل من الشريط`,
+      { onClick: () => navigate('/prayer') }
+    );
+    const playback = await adhanEngine.playAdhan(activeAdhanVoice, {
+      label: `تجربة: ${prayerData.nextPrayer}`,
+      isTest: true,
+    });
+    if (playback.blocked) {
+      showToast('اضغط «تشغيل» في شريط التحكم بالأعلى لسماع الأذان.', 'warning');
+    } else if (notifShown) {
+      showToast('تم إرسال الإشعار مع تشغيل الأذان وشريط التحكم.', 'success');
+    } else {
+      showToast('يعمل الأذان الآن — تحكم بالإيقاف أو التأجيل من الشريط بالأعلى.', 'info');
+    }
+  };
+
+  const handlePreviewVoice = (voice: AdhanVoice) => {
+    const isPlayingThis =
+      adhanState.visible && adhanState.voice?.id === voice.id && adhanState.isPlaying;
+    if (isPlayingThis) {
+      adhanEngine.stop();
+      return;
+    }
+    void adhanEngine.playAdhan(voice, {
+      label: `معاينة: ${voice.name}`,
+      isTest: true,
+    });
+  };
 
   const savePrefs = (updater: (prev: StoredPrayerPrefs) => StoredPrayerPrefs) => {
     setPrefs((prev) => {
@@ -335,6 +409,64 @@ export const PrayerTimesPage: React.FC = () => {
           })}
         </ListGroup>
 
+        {/* Muezzin Selection & Interactive Notification Test Card */}
+        <Surface variant="elevated" padding="md" className="space-y-3">
+          <div className="flex items-start justify-between gap-2">
+            <div className="flex items-start gap-2.5 min-w-0">
+              <div className="w-10 h-10 rounded-full bg-[var(--primary-tint)] text-[var(--primary)] flex items-center justify-center shrink-0">
+                <Volume2 className="w-5 h-5" />
+              </div>
+              <div className="min-w-0">
+                <p className="text-xs font-semibold text-[var(--ink-2)]">صوت الأذان المختار</p>
+                <p className="font-amiri text-base font-bold text-[var(--ink)] truncate">
+                  {activeAdhanVoice.name}
+                </p>
+                {activeAdhanVoice.location && (
+                  <p className="text-xs text-[var(--ink-2)] truncate">
+                    {activeAdhanVoice.location}
+                  </p>
+                )}
+              </div>
+            </div>
+            <span className="px-2 py-0.5 rounded-sm bg-[var(--surface-2)] border border-[var(--line)] text-xs font-semibold text-[var(--ink-2)] shrink-0">
+              {toArabicDigits(enabledAdhanVoices.length, settings.digitsMode)} مؤذن
+            </span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={<Volume2 className="w-4 h-4 text-[var(--primary)]" />}
+              onClick={() => setAdhanSheetOpen(true)}
+            >
+              تغيير المؤذن ({toArabicDigits(enabledAdhanVoices.length, settings.digitsMode)})
+            </Button>
+            <Button
+              variant="secondary"
+              size="sm"
+              icon={
+                adhanState.visible && adhanState.isPlaying ? (
+                  <Square className="w-3.5 h-3.5 fill-current text-[var(--danger)]" />
+                ) : (
+                  <Play className="w-4 h-4 text-[var(--primary)]" />
+                )
+              }
+              onClick={() => {
+                if (adhanState.visible && adhanState.isPlaying) {
+                  adhanEngine.stop();
+                } else {
+                  void handleTestAdhanAlert();
+                }
+              }}
+            >
+              {adhanState.visible && adhanState.isPlaying
+                ? 'إيقاف التجربة'
+                : 'تجربة الأذان وإشعار التحكم'}
+            </Button>
+          </div>
+        </Surface>
+
         {/* Contextual Schedule 7-day Notifications Button */}
         <Button
           variant="primary"
@@ -346,6 +478,96 @@ export const PrayerTimesPage: React.FC = () => {
           {schedulingNotif ? 'جاري جدولة التنبيهات...' : 'تفعيل وجدولة تنبيهات الأذان (٧ أيام)'}
         </Button>
       </div>
+
+      {/* Muezzin Picker Sheet */}
+      <Sheet
+        open={adhanSheetOpen}
+        onClose={() => setAdhanSheetOpen(false)}
+        title={`اختيار صوت الأذان (${toArabicDigits(enabledAdhanVoices.length, settings.digitsMode)})`}
+      >
+        <div className="space-y-4">
+          <div className="flex flex-wrap gap-1.5">
+            {(['all', 'haramain', 'egypt', 'aqsa', 'gulf', 'maghreb', 'custom'] as const).map(
+              (cat) => {
+                const count =
+                  cat === 'all'
+                    ? enabledAdhanVoices.length
+                    : enabledAdhanVoices.filter((v) => v.category === cat).length;
+                if (cat !== 'all' && count === 0) return null;
+                const active = adhanCategory === cat;
+                return (
+                  <button
+                    key={cat}
+                    type="button"
+                    onClick={() => setAdhanCategory(cat)}
+                    className={`px-3 py-1.5 rounded-sm text-xs font-semibold border cursor-pointer transition-colors ${
+                      active
+                        ? 'bg-[var(--primary)] text-[var(--on-primary)] border-[var(--primary)]'
+                        : 'bg-[var(--surface-2)] text-[var(--ink-2)] border-[var(--line)]'
+                    }`}
+                  >
+                    {cat === 'all' ? 'الكل' : ADHAN_CATEGORY_LABELS[cat]} (
+                    {toArabicDigits(count, settings.digitsMode)})
+                  </button>
+                );
+              }
+            )}
+          </div>
+
+          <ListGroup>
+            {filteredAdhanVoices.map((voice) => {
+              const selected = activeAdhanVoice.id === voice.id;
+              const isPlayingThis =
+                adhanState.visible && adhanState.voice?.id === voice.id && adhanState.isPlaying;
+              return (
+                <ListRow
+                  key={voice.id}
+                  title={voice.name}
+                  subtitle={`${ADHAN_CATEGORY_LABELS[voice.category] || 'عام'}${
+                    voice.location ? ` · ${voice.location}` : ''
+                  }`}
+                  onClick={() => {
+                    triggerHaptic('light', settings.hapticsEnabled);
+                    setSelectedAdhanVoiceId(voice.id);
+                    showToast(`تم اختيار: ${voice.name}`, 'success');
+                  }}
+                  trailing={
+                    <div
+                      className="flex items-center gap-1.5 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
+                    >
+                      <IconButton
+                        label={isPlayingThis ? 'إيقاف الاستماع' : 'معاينة الصوت'}
+                        variant="surface"
+                        onClick={() => handlePreviewVoice(voice)}
+                        className={isPlayingThis ? 'text-[var(--primary)]' : ''}
+                      >
+                        {isPlayingThis ? (
+                          <Square className="w-3.5 h-3.5 fill-current" />
+                        ) : (
+                          <Play className="w-4 h-4" />
+                        )}
+                      </IconButton>
+                      <Button
+                        size="sm"
+                        variant={selected ? 'primary' : 'ghost'}
+                        icon={selected ? <Check className="w-3.5 h-3.5" /> : undefined}
+                        onClick={() => {
+                          setSelectedAdhanVoiceId(voice.id);
+                          showToast(`تم اعتماد: ${voice.name}`, 'success');
+                          setAdhanSheetOpen(false);
+                        }}
+                      >
+                        {selected ? 'مختار' : 'اختيار'}
+                      </Button>
+                    </div>
+                  }
+                />
+              );
+            })}
+          </ListGroup>
+        </div>
+      </Sheet>
 
       {/* City Picker Sheet (5,000 Global Cities) */}
       <Sheet

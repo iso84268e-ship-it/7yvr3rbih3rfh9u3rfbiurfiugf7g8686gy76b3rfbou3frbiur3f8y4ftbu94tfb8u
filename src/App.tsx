@@ -14,6 +14,7 @@ import {
   completeGoogleRedirectLogin,
   ensureUserProfile,
   incrementRecitationListenCount,
+  subscribeToAdhanVoices,
   subscribeToCurrentUserRole,
   subscribeToMakerConfig,
   subscribeToRecitations,
@@ -22,14 +23,25 @@ import {
 import { pullAndMergeUserCloudData, pushUserCloudData } from './services/userSync';
 import { AUDIO_CACHE_UPDATED_EVENT, getCachedAudioUrl } from './services/audioCache';
 import { SURAHS_META } from './data/quranData';
+import { resolveActiveAdhanVoice } from './data/adhanVoices';
 import { audioEngine, syncEngine } from './engines';
+import { adhanEngine } from './services/adhanEngine';
 import { Capacitor } from '@capacitor/core';
 import { registerNativeBackListener, updateMediaSession } from './platform';
 import {
+  PRAYER_LABELS,
+  attachAdhanNotificationActionListener,
   getNotificationPermissionState,
   planRollingNotifications,
+  pushInboxNotification,
+  scheduleSnoozedAdhanNotification,
+  triggerWebAdhanNotification,
 } from './services/notificationPlanner';
-import { loadStoredPrayerPrefs } from './services/prayerTimes';
+import {
+  getPrayerTimes,
+  getResolvedCityFromPrefs,
+  loadStoredPrayerPrefs,
+} from './services/prayerTimes';
 import { syncDynamicAppIcon } from './utils/dynamicAppIcon';
 import { applySakinaTheme } from './design/theme';
 import { ErrorBoundary } from './design/ui';
@@ -126,6 +138,7 @@ function AppContent() {
   const setRecitations = usePlayerStore((s) => s.setRecitations);
   const setReciterProfile = usePlayerStore((s) => s.setReciterProfile);
   const setMakerConfig = usePlayerStore((s) => s.setMakerConfig);
+  const setAdhanVoices = usePlayerStore((s) => s.setAdhanVoices);
   const setSelectedSurahNumber = usePlayerStore((s) => s.setSelectedSurahNumber);
   const setDeepLinkAyah = usePlayerStore((s) => s.setDeepLinkAyah);
   const setResolvedAudioUrl = usePlayerStore((s) => s.setResolvedAudioUrl);
@@ -298,6 +311,7 @@ function AppContent() {
     const unsubRecs = subscribeToRecitations(setRecitations);
     const unsubProfile = subscribeToReciterProfile(setReciterProfile);
     const unsubMaker = subscribeToMakerConfig(setMakerConfig);
+    const unsubAdhan = subscribeToAdhanVoices(setAdhanVoices);
 
     return () => {
       if (unsubRole) unsubRole();
@@ -305,8 +319,91 @@ function AppContent() {
       unsubRecs();
       unsubProfile();
       unsubMaker();
+      unsubAdhan();
     };
-  }, [setUser, setRecitations, setReciterProfile, setMakerConfig, replaceUserData]);
+  }, [setUser, setRecitations, setReciterProfile, setMakerConfig, setAdhanVoices, replaceUserData]);
+
+  // Native notification action buttons & foreground Adhan trigger
+  const triggeredPrayersRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const detach = attachAdhanNotificationActionListener({
+      onPlayPrayer: (label) => {
+        const { adhanVoices, selectedAdhanVoiceId } = usePlayerStore.getState();
+        const active = resolveActiveAdhanVoice(adhanVoices, selectedAdhanVoiceId);
+        void adhanEngine.playAdhan(active, { label });
+      },
+      onStopAdhan: () => {
+        adhanEngine.stop();
+        showToast('تم إيقاف الأذان.', 'info');
+      },
+      onSnoozeAdhan: (label, minutes) => {
+        adhanEngine.stop();
+        void scheduleSnoozedAdhanNotification(label, minutes, () => {
+          const { adhanVoices, selectedAdhanVoiceId } = usePlayerStore.getState();
+          const active = resolveActiveAdhanVoice(adhanVoices, selectedAdhanVoiceId);
+          void adhanEngine.playAdhan(active, { label: `تذكير: ${label}` });
+        }).then((res) => {
+          showToast(res.message, res.ok ? 'success' : 'warning');
+        });
+      },
+      onOpenPrayer: () => {
+        navigate('/prayer');
+      },
+    });
+    return detach;
+  }, [navigate, showToast]);
+
+  useEffect(() => {
+    if (!settings.notifAdhan) return;
+
+    const checkPrayerNow = () => {
+      try {
+        const prefs = loadStoredPrayerPrefs();
+        const city = getResolvedCityFromPrefs(prefs);
+        const lat = prefs.customCoords ? prefs.customCoords.lat : city.latitude;
+        const lng = prefs.customCoords ? prefs.customCoords.lng : city.longitude;
+        const tz = prefs.customCoords ? prefs.customCoords.timeZone : city.timeZone;
+        const now = new Date();
+        const pt = getPrayerTimes(
+          lat,
+          lng,
+          prefs.method || city.method,
+          tz,
+          prefs.madhab,
+          prefs.offsets,
+          'arabic',
+          now
+        );
+        const dateKey = `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+        const prayerKeys = Object.keys(PRAYER_LABELS) as Array<keyof typeof PRAYER_LABELS>;
+
+        for (const key of prayerKeys) {
+          if (!prefs.enabledPrayers[key]) continue;
+          const fireTs = pt.timestamps[key];
+          const diffMs = now.getTime() - fireTs;
+          const dedupeKey = `${dateKey}_${key}`;
+          if (diffMs >= 0 && diffMs < 60_000 && !triggeredPrayersRef.current.has(dedupeKey)) {
+            triggeredPrayersRef.current.add(dedupeKey);
+            const label = `حان وقت ${PRAYER_LABELS[key]}`;
+            const { adhanVoices, selectedAdhanVoiceId } = usePlayerStore.getState();
+            const activeVoice = resolveActiveAdhanVoice(adhanVoices, selectedAdhanVoiceId);
+            pushInboxNotification(label, `${city.name} · ${activeVoice.name}`);
+            void triggerWebAdhanNotification(label, `${city.name} · حيّ على الصلاة`, {
+              onClick: () => navigate('/prayer'),
+            });
+            void adhanEngine.playAdhan(activeVoice, { label });
+            break;
+          }
+        }
+      } catch {
+        // Non-blocking background check
+      }
+    };
+
+    const intervalId = window.setInterval(checkPrayerNow, 20_000);
+    return () => window.clearInterval(intervalId);
+  }, [settings.notifAdhan, navigate]);
 
   // Debounced cross-device user cloud sync on data changes
   useEffect(() => {

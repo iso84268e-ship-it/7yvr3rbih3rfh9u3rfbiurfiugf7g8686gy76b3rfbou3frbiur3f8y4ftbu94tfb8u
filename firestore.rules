@@ -113,5 +113,11 @@ service cloud.firestore {
       allow create: if isOwnerOrReader() && request.resource.data.actorUid == request.auth.uid && request.resource.data.action is string && request.resource.data.action.size() <= 80;
       allow update, delete: if false;
     }
+
+    match /adhanVoices/{voiceId} {
+      allow read: if true;
+      allow create, update: if isOwner() && request.resource.data.keys().hasAll(['name', 'audioUrl']) && request.resource.data.name is string && request.resource.data.name.size() >= 1 && request.resource.data.name.size() <= 120 && request.resource.data.audioUrl is string && request.resource.data.audioUrl.size() >= 8 && request.resource.data.audioUrl.size() <= 2048;
+      allow delete: if isOwner();
+    }
   }
 }

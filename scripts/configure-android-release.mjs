@@ -125,7 +125,7 @@ export function patchBuildGradle(gradleContent, options) {
  */
 export function patchVariablesGradle(varsContent) {
   let next = varsContent;
-  next = next.replace(/compileSdkVersion\s*=\s*\d+/, 'compileSdkVersion = 36');
+  next = next.replace(/compileSdkVersion\s*=\s*\d+/, 'compileSdkVersion = 37');
   next = next.replace(/targetSdkVersion\s*=\s*\d+/, 'targetSdkVersion = 35');
   return next;
 }

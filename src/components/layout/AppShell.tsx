@@ -5,6 +5,7 @@ import { ToastContainer } from '../../design/ui';
 import { BottomNav } from './BottomNav';
 import { SideRail } from './SideRail';
 import { MiniPlayer } from './MiniPlayer';
+import { AdhanControlBar } from '../AdhanControlBar';
 
 export interface AppShellProps {
   children: React.ReactNode;
@@ -71,6 +72,7 @@ export const AppShell: React.FC<AppShellProps> = ({
       />
 
       <BottomNav hapticsEnabled={hapticsEnabled} />
+      <AdhanControlBar />
       <ToastContainer />
     </div>
   );
