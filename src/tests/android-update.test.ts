@@ -1,0 +1,111 @@
+import { describe, expect, it } from 'vitest';
+import fs from 'node:fs';
+import path from 'node:path';
+import {
+  computeVersionCode,
+  patchAndroidManifest,
+  patchBuildGradle,
+  patchVariablesGradle,
+} from '../../scripts/configure-android-release.mjs';
+
+const root = process.cwd();
+
+const SAMPLE_GRADLE = `
+android {
+    namespace "com.islamramadan.fareedhussein"
+    defaultConfig {
+        applicationId "com.islamramadan.fareedhussein"
+        minSdkVersion rootProject.ext.minSdkVersion
+        targetSdkVersion rootProject.ext.targetSdkVersion
+        versionCode 1
+        versionName "1.0"
+    }
+    buildTypes {
+        release {
+            minifyEnabled false
+        }
+    }
+}
+`;
+
+const SAMPLE_VARS = `
+ext {
+    minSdkVersion = 24
+    compileSdkVersion = 37
+    targetSdkVersion = 37
+}
+`;
+
+const SAMPLE_MANIFEST = `<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <application android:allowBackup="false">
+    </application>
+</manifest>`;
+
+describe('Android In-Place Update, Maximum Device Compatibility & Portrait Icon Pipeline', () => {
+  it('monotonically increments versionCode, locks appId, enables Universal ABI/MultiDex and V1+V2+V3 signing', () => {
+    expect(computeVersionCode({ GITHUB_RUN_NUMBER: '7' })).toBe(1007);
+    expect(computeVersionCode({ GITHUB_RUN_NUMBER: '8' })).toBe(1008);
+    expect(computeVersionCode({ ANDROID_VERSION_CODE: '2500' })).toBe(2500);
+
+    const patched = patchBuildGradle(SAMPLE_GRADLE, {
+      versionCode: 1008,
+      versionName: '1.0.1',
+      enableReleaseSigning: true,
+      storeFilePath: 'release.keystore',
+    });
+
+    expect(patched).toContain('applicationId "com.islamramadan.fareedhussein"');
+    expect(patched).toContain('versionCode 1008');
+    expect(patched).toContain('versionName "1.0.1"');
+    expect(patched).toContain('multiDexEnabled true');
+    expect(patched).toContain("abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'");
+    expect(patched).toContain('enable false');
+    expect(patched).toContain('enableV1Signing true');
+    expect(patched).toContain('enableV2Signing true');
+    expect(patched).toContain('enableV3Signing true');
+  });
+
+  it('targets stable Android SDK 35/36 and avoids blocking budget phones in AndroidManifest', () => {
+    const vars = patchVariablesGradle(SAMPLE_VARS);
+    expect(vars).toContain('compileSdkVersion = 36');
+    expect(vars).toContain('targetSdkVersion = 35');
+
+    const manifest = patchAndroidManifest(SAMPLE_MANIFEST);
+    expect(manifest).toContain('android:installLocation="auto"');
+    expect(manifest).toContain('android:allowBackup="true"');
+    expect(manifest).toContain('android:extractNativeLibs="true"');
+    expect(manifest).toContain('android.hardware.sensor.compass');
+    expect(manifest).toContain('android:required="false"');
+  });
+
+  it('wires configure-android-release.mjs, stable SDK 35/36, and portrait icon sync into Android workflows', () => {
+    const androidWf = fs.readFileSync(path.join(root, '.github/workflows/android.yml'), 'utf8');
+    const releaseWf = fs.readFileSync(path.join(root, '.github/workflows/release.yml'), 'utf8');
+
+    for (const wf of [androidWf, releaseWf]) {
+      expect(wf).toContain('node scripts/configure-android-release.mjs');
+      expect(wf).toContain('ANDROID_KEYSTORE_BASE64');
+      expect(wf).toContain('assembleRelease');
+      expect(wf).toContain('platforms;android-36');
+      expect(wf).toContain('platforms;android-35');
+      expect(wf).not.toContain('android-37');
+    }
+  });
+
+  it('has portrait-generated PWA/iOS icons present in public/ and resources/', () => {
+    for (const rel of [
+      'public/pwa-192x192.png',
+      'public/app-icon-512.png',
+      'public/pwa-maskable-512x512.png',
+      'public/apple-touch-icon.png',
+      'public/favicon.ico',
+      'resources/icon.png',
+      'resources/icon-foreground.png',
+      'resources/icon-background.png',
+    ]) {
+      const full = path.join(root, rel);
+      expect(fs.existsSync(full)).toBe(true);
+      expect(fs.statSync(full).size).toBeGreaterThan(1000);
+    }
+  });
+});

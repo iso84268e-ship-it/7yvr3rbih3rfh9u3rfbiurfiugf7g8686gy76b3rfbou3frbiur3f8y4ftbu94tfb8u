@@ -1,0 +1,61 @@
+name: iOS Build
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+jobs:
+  ios:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install dependencies
+        run: npm install --legacy-peer-deps
+      - name: Build web assets
+        run: npm run build
+      - name: Prepare Capacitor iOS project (Swift Package Manager)
+        env:
+          CI: 'true'
+          GOOGLE_SERVICE_INFO_PLIST_BASE64: ${{ secrets.GOOGLE_SERVICE_INFO_PLIST_BASE64 }}
+        run: |
+          npm install --no-save --legacy-peer-deps @capacitor/cli@^9.2.0 @capacitor/ios@^9.2.0 @capacitor/assets@^4.0.0
+          rm -rf ios
+          npx cap add ios
+          if [ -n "$GOOGLE_SERVICE_INFO_PLIST_BASE64" ]; then
+            printf '%s' "$GOOGLE_SERVICE_INFO_PLIST_BASE64" | tr -d '[:space:]' | base64 --decode > ios/App/App/GoogleService-Info.plist
+          fi
+          npx capacitor-assets generate --ios --assetPath resources --iosProject ios/App
+          npx cap sync ios
+      - name: Build Unsigned Archive & IPA
+        working-directory: ios/App
+        run: |
+          xcodebuild -resolvePackageDependencies -project App.xcodeproj -scheme App -skipPackagePluginValidation
+          xcodebuild \
+            -project App.xcodeproj \
+            -scheme App \
+            -configuration Release \
+            -sdk iphoneos \
+            -destination 'generic/platform=iOS' \
+            -archivePath "$PWD/build/App.xcarchive" \
+            -skipPackagePluginValidation \
+            archive \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            DEVELOPMENT_TEAM="" \
+            PROVISIONING_PROFILE_SPECIFIER=""
+          mkdir -p build/Payload
+          cp -R build/App.xcarchive/Products/Applications/*.app build/Payload/
+          (cd build && zip -r FareedHusseinQuran-unsigned.ipa Payload)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-packages
+          path: |
+            ios/App/build/FareedHusseinQuran-unsigned.ipa
+            ios/App/build/App.xcarchive
+          if-no-files-found: error

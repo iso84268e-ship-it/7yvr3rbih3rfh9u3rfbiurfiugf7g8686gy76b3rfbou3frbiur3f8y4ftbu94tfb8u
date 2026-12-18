@@ -1,0 +1,77 @@
+name: Desktop Builds (Windows, macOS & Linux)
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    tags: ['v*']
+
+jobs:
+  build-tauri:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: windows-latest
+            rust_targets: x86_64-pc-windows-msvc
+            tauri_target: x86_64-pc-windows-msvc
+            bundles: nsis,msi
+            artifact_name: desktop-windows
+          - platform: macos-latest
+            rust_targets: aarch64-apple-darwin,x86_64-apple-darwin
+            tauri_target: universal-apple-darwin
+            bundles: app,dmg
+            artifact_name: desktop-macos
+          - platform: ubuntu-latest
+            rust_targets: x86_64-unknown-linux-gnu
+            tauri_target: x86_64-unknown-linux-gnu
+            bundles: deb,appimage
+            artifact_name: desktop-linux
+    runs-on: ${{ matrix.platform }}
+    steps:
+      - name: Enable Windows long paths before checkout
+        if: matrix.platform == 'windows-latest'
+        shell: pwsh
+        run: git config --system core.longpaths true
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install Linux Tauri system dependencies
+        if: matrix.platform == 'ubuntu-latest'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libayatana-appindicator3-dev librsvg2-dev patchelf libgtk-3-dev libssl-dev libxdo-dev curl wget file
+          sudo apt-get install -y libfuse2t64 || sudo apt-get install -y libfuse2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.rust_targets }}
+      - name: Install npm dependencies
+        shell: bash
+        run: |
+          npm install --legacy-peer-deps
+          npm install --no-save --legacy-peer-deps @tauri-apps/cli@^2
+      - name: Build Tauri bundle
+        shell: bash
+        env:
+          CI: 'true'
+          APPIMAGE_EXTRACT_AND_RUN: '1'
+          NO_STRIP: 'true'
+        run: npx tauri build --ci --target ${{ matrix.tauri_target }} --bundles ${{ matrix.bundles }}
+      - name: Collect bundle artifacts
+        shell: bash
+        run: |
+          mkdir -p bundle-out
+          BUNDLE_DIR="src-tauri/target/${{ matrix.tauri_target }}/release/bundle"
+          find "$BUNDLE_DIR" -maxdepth 3 -type f \( -name "*.exe" -o -name "*.msi" -o -name "*.dmg" -o -name "*.deb" -o -name "*.AppImage" \) -exec cp {} bundle-out/ \;
+          if [ "${{ matrix.platform }}" = "macos-latest" ] && [ -d "$BUNDLE_DIR/macos" ]; then
+            for app in "$BUNDLE_DIR/macos"/*.app; do
+              [ -d "$app" ] && (cd "$BUNDLE_DIR/macos" && zip -r "$GITHUB_WORKSPACE/bundle-out/$(basename "$app" .app)-macos.zip" "$(basename "$app")")
+            done
+          fi
+          ls -lh bundle-out/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact_name }}
+          path: bundle-out/*
+          if-no-files-found: error

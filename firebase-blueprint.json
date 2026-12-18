@@ -1,0 +1,159 @@
+{
+  "entities": {
+    "RoleBinding": {
+      "title": "RoleBinding",
+      "description": "Server-managed privileged role assignment",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "role": { "type": "string", "enum": ["owner", "reader", "listener"] },
+        "grantedAt": { "type": "number" },
+        "updatedAt": { "type": "number" },
+        "updatedBy": { "type": "string" }
+      },
+      "required": ["uid", "role"]
+    },
+    "User": {
+      "title": "User",
+      "description": "User profile and listener preferences",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string", "format": "email" },
+        "displayName": { "type": "string" },
+        "photoURL": { "type": "string" },
+        "role": { "type": "string", "enum": ["owner", "reader", "listener"] },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["uid", "role"]
+    },
+    "Recitation": {
+      "title": "Recitation",
+      "description": "Quranic recitation audio record with verified duration and waveform peaks",
+      "type": "object",
+      "properties": {
+        "surahNumber": { "type": "number" },
+        "surahName": { "type": "string" },
+        "rewaya": { "type": "string" },
+        "audioUrl": { "type": "string" },
+        "storagePath": { "type": "string" },
+        "format": { "type": "string" },
+        "sha256": { "type": "string" },
+        "duration": { "type": "number" },
+        "durationMs": { "type": "number" },
+        "waveformPeaks": { "type": "array", "items": { "type": "number" } },
+        "status": { "type": "string", "enum": ["draft", "needs_review", "published"] },
+        "quranVersion": { "type": "string" },
+        "listenCount": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["surahNumber", "surahName", "rewaya", "audioUrl", "duration"]
+    },
+    "RecitationTiming": {
+      "title": "RecitationTiming",
+      "description": "Versioned dual-level (ayah + word) playback-ordered timing data",
+      "type": "object",
+      "properties": {
+        "version": { "type": "number" },
+        "recitationId": { "type": "string" },
+        "surahNumber": { "type": "number" },
+        "quranVersion": { "type": "string" },
+        "timingMode": { "type": "string", "enum": ["word", "verse", "none"] },
+        "source": { "type": "string" },
+        "confidenceAvg": { "type": "number" },
+        "segments": { "type": "array" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["version", "recitationId", "surahNumber", "segments"]
+    },
+    "AppMakerConfig": {
+      "title": "AppMakerConfig",
+      "description": "Maker identity and communication channels managed in Diwan",
+      "type": "object",
+      "properties": {
+        "makerTitle": { "type": "string" },
+        "makerName": { "type": "string" },
+        "copyrightText": { "type": "string" },
+        "introCreditSubtext": { "type": "string" },
+        "channels": { "type": "array" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["makerTitle", "makerName"]
+    },
+    "ReciterProfile": {
+      "title": "ReciterProfile",
+      "description": "Public profile and social channels for Sheikh Fareed Hussein",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string" },
+        "bio": { "type": "string" },
+        "avatarUrl": { "type": "string" },
+        "socialLinks": { "type": "object" }
+      }
+    },
+    "AuditLog": {
+      "title": "AuditLog",
+      "description": "Immutable admin audit trail",
+      "type": "object",
+      "properties": {
+        "actorUid": { "type": "string" },
+        "action": { "type": "string" },
+        "target": { "type": "string" },
+        "summary": { "type": "string" },
+        "timestamp": { "type": "number" }
+      },
+      "required": ["actorUid", "action", "timestamp"]
+    },
+    "OrphanAsset": {
+      "title": "OrphanAsset",
+      "description": "Storage paths queued for cleanup after audio replacement or deletion",
+      "type": "object",
+      "properties": {
+        "storagePath": { "type": "string" },
+        "recitationId": { "type": "string" },
+        "surahNumber": { "type": "number" },
+        "reason": { "type": "string", "enum": ["replaced", "deleted"] },
+        "actorUid": { "type": "string" },
+        "createdAt": { "type": "number" }
+      },
+      "required": ["storagePath"]
+    },
+    "AlignmentJob": {
+      "title": "AlignmentJob",
+      "description": "Forced-alignment job status tracking record",
+      "type": "object",
+      "properties": {
+        "recitationId": { "type": "string" },
+        "surahNumber": { "type": "number" },
+        "status": { "type": "string" },
+        "message": { "type": "string" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["recitationId"]
+    },
+    "UserCloudData": {
+      "title": "UserCloudData",
+      "description": "Per-user synced preferences, bookmarks, and listening history",
+      "type": "object",
+      "properties": {
+        "updatedAt": { "type": "number" }
+      },
+      "required": ["updatedAt"]
+    }
+  },
+  "firestore": {
+    "/roles/{userId}": { "schema": "RoleBinding", "description": "Protected role grants" },
+    "/users/{userId}": { "schema": "User", "description": "User profiles" },
+    "/users/{userId}/data/{docId}": { "schema": "UserCloudData", "description": "Synced prefs, bookmarks, and history" },
+    "/recitations/{recitationId}": { "schema": "Recitation", "description": "Quran recitations" },
+    "/recitations/{recitationId}/timings/{versionId}": { "schema": "RecitationTiming", "description": "Versioned sync timings" },
+    "/settings/{settingId}": { "schema": "ReciterProfile", "description": "Reciter public profile" },
+    "/appConfig/{configId}": { "schema": "AppMakerConfig", "description": "Dynamic maker identity & channels" },
+    "/orphans/{orphanId}": { "schema": "OrphanAsset", "description": "Orphaned Storage cleanup queue" },
+    "/alignmentJobs/{jobId}": { "schema": "AlignmentJob", "description": "Forced-alignment status logs" },
+    "/notifications/{notifId}": { "schema": "object", "description": "Follower notifications" },
+    "/auditLogs/{logId}": { "schema": "AuditLog", "description": "Admin audit trail" }
+  }
+}
