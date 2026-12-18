@@ -53,17 +53,25 @@ function main() {
     '-resize', '1024x1024^',
     '-gravity', 'north',
     '-extent', '1024x1024',
-    masterIconPath,
+    '-colorspace', 'sRGB',
+    '-depth', '8',
+    '-background', '#F8F5EE',
+    '-alpha', 'remove',
+    '-alpha', 'off',
+    `PNG24:${masterIconPath}`,
   ]);
 
   // Adaptive icon solid warm-cream background (harmonizes seamlessly with the portrait)
   run('convert', [
     '-size', '1024x1024',
     'gradient:#F8F5EE-#EAE3D5',
-    iconBgPath,
+    '-colorspace', 'sRGB',
+    '-depth', '8',
+    '-alpha', 'off',
+    `PNG24:${iconBgPath}`,
   ]);
 
-  // Full portrait with subtle rounded-safe 1024x1024 opaque export for Capacitor legacy icons
+  // Full portrait with subtle rounded-safe 1024x1024 opaque export for Capacitor legacy/iOS icons
   fs.copyFileSync(masterIconPath, iconPngPath);
 
   // Foreground portrait scaled gently inside the adaptive safe zone (full-bleed circular crop friendly)
@@ -74,13 +82,16 @@ function main() {
     '-background', 'none',
     '-gravity', 'center',
     '-extent', '1024x1024',
-    iconFgPath,
+    '-colorspace', 'sRGB',
+    '-depth', '8',
+    '-alpha', 'set',
+    `PNG32:${iconFgPath}`,
   ]);
   fs.copyFileSync(masterIconPath, iconOnlyPath);
 
-  // Web & PWA icons
-  run('convert', [masterIconPath, '-strip', '-resize', '192x192', path.join(root, 'public/pwa-192x192.png')]);
-  run('convert', [masterIconPath, '-strip', '-resize', '512x512', path.join(root, 'public/app-icon-512.png')]);
+  // Web & PWA icons (8-bit sRGB opaque PNG)
+  run('convert', [masterIconPath, '-strip', '-resize', '192x192', '-colorspace', 'sRGB', '-depth', '8', '-alpha', 'off', `PNG24:${path.join(root, 'public/pwa-192x192.png')}`]);
+  run('convert', [masterIconPath, '-strip', '-resize', '512x512', '-colorspace', 'sRGB', '-depth', '8', '-alpha', 'off', `PNG24:${path.join(root, 'public/app-icon-512.png')}`]);
 
   // Maskable 512x512 with generous safe-zone margin (82% circular portrait on warm cream gradient)
   run('convert', [
@@ -103,17 +114,23 @@ function main() {
     '-composite',
     '-strip',
     '-resize', '512x512',
-    path.join(root, 'public/pwa-maskable-512x512.png'),
+    '-colorspace', 'sRGB',
+    '-depth', '8',
+    '-alpha', 'off',
+    `PNG24:${path.join(root, 'public/pwa-maskable-512x512.png')}`,
   ]);
 
-  // iOS Apple Touch Icon (180x180 opaque PNG)
+  // iOS Apple Touch Icon (180x180 opaque 8-bit PNG)
   run('convert', [
     masterIconPath,
     '-strip',
     '-resize', '180x180',
+    '-colorspace', 'sRGB',
+    '-depth', '8',
     '-background', '#F8F5EE',
     '-alpha', 'remove',
-    path.join(root, 'public/apple-touch-icon.png'),
+    '-alpha', 'off',
+    `PNG24:${path.join(root, 'public/apple-touch-icon.png')}`,
   ]);
 
   // Favicon (circular portrait embedded at 16, 32, 48px)
@@ -130,11 +147,13 @@ function main() {
     '-alpha', 'off',
     '-compose', 'CopyOpacity',
     '-composite',
+    '-colorspace', 'sRGB',
+    '-depth', '8',
     '-define', 'icon:auto-resize=48,32,16',
     path.join(root, 'public/favicon.ico'),
   ]);
 
-  // Capacitor splash screens (light + dark) featuring circular reciter portrait
+  // Capacitor splash screens (light + dark, 8-bit sRGB opaque PNG for Xcode actool & Android)
   const tmpCircle = path.join(resourcesDir, '.tmp-splash-portrait.png');
   run('convert', [
     masterIconPath,
@@ -148,26 +167,37 @@ function main() {
     '-alpha', 'off',
     '-compose', 'CopyOpacity',
     '-composite',
-    tmpCircle,
+    '-colorspace', 'sRGB',
+    '-depth', '8',
+    `PNG32:${tmpCircle}`,
   ]);
   run('convert', [
     '-size', '2732x2732', 'xc:#F8F5EE',
     tmpCircle, '-gravity', 'center', '-compose', 'Over', '-composite',
-    path.join(resourcesDir, 'splash.png'),
+    '-strip',
+    '-colorspace', 'sRGB',
+    '-depth', '8',
+    '-alpha', 'off',
+    `PNG24:${path.join(resourcesDir, 'splash.png')}`,
   ]);
   run('convert', [
     '-size', '2732x2732', 'xc:#111412',
     tmpCircle, '-gravity', 'center', '-compose', 'Over', '-composite',
-    path.join(resourcesDir, 'splash-dark.png'),
+    '-strip',
+    '-colorspace', 'sRGB',
+    '-depth', '8',
+    '-alpha', 'off',
+    `PNG24:${path.join(resourcesDir, 'splash-dark.png')}`,
   ]);
   if (fs.existsSync(tmpCircle)) fs.unlinkSync(tmpCircle);
 
-  // Tauri desktop icons
-  run('convert', [masterIconPath, '-strip', '-resize', '32x32', path.join(tauriIconsDir, '32x32.png')]);
-  run('convert', [masterIconPath, '-strip', '-resize', '128x128', path.join(tauriIconsDir, '128x128.png')]);
-  run('convert', [masterIconPath, '-strip', '-resize', '256x256', path.join(tauriIconsDir, '128x128@2x.png')]);
-  run('convert', [masterIconPath, '-strip', '-resize', '512x512', path.join(tauriIconsDir, 'icon.png')]);
-  run('convert', [masterIconPath, '-strip', '-define', 'icon:auto-resize=256,128,64,48,32,16', path.join(tauriIconsDir, 'icon.ico')]);
+  // Tauri v2 desktop icons MUST be 8-bit RGBA (colorType 6) for tauri-build/codegen & bundlers
+  const tauriIcon512Path = path.join(tauriIconsDir, 'icon.png');
+  run('convert', [masterIconPath, '-strip', '-resize', '32x32', '-colorspace', 'sRGB', '-depth', '8', '-alpha', 'set', `PNG32:${path.join(tauriIconsDir, '32x32.png')}`]);
+  run('convert', [masterIconPath, '-strip', '-resize', '128x128', '-colorspace', 'sRGB', '-depth', '8', '-alpha', 'set', `PNG32:${path.join(tauriIconsDir, '128x128.png')}`]);
+  run('convert', [masterIconPath, '-strip', '-resize', '256x256', '-colorspace', 'sRGB', '-depth', '8', '-alpha', 'set', `PNG32:${path.join(tauriIconsDir, '128x128@2x.png')}`]);
+  run('convert', [masterIconPath, '-strip', '-resize', '512x512', '-colorspace', 'sRGB', '-depth', '8', '-alpha', 'set', `PNG32:${tauriIcon512Path}`]);
+  run('convert', [tauriIcon512Path, '-strip', '-define', 'icon:auto-resize=256,128,64,48,32,16', path.join(tauriIconsDir, 'icon.ico')]);
 
   // If a custom external portrait was passed, also update the bundled portrait formats
   if (process.argv.includes('--portrait')) {

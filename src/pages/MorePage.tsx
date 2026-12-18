@@ -26,7 +26,6 @@ import {
 } from '../services/notificationPlanner';
 import {
   BOOTSTRAP_OWNER_EMAIL,
-  BOOTSTRAP_READER_EMAIL,
   refreshCurrentUserProfile,
   resendCurrentUserVerification,
 } from '../services/firebase';
@@ -68,11 +67,8 @@ export const MorePage: React.FC = () => {
   const normalizedEmail = (user?.email || '').trim().toLowerCase();
   const isOwnerCandidate =
     isOwner || normalizedEmail === BOOTSTRAP_OWNER_EMAIL;
-  const isReaderCandidate =
-    !isOwnerCandidate &&
-    (user?.role === 'reader' || normalizedEmail === BOOTSTRAP_READER_EMAIL);
   const showVerifyBanner = Boolean(
-    user && user.emailVerified === false && (isOwnerCandidate || isReaderCandidate)
+    user && user.emailVerified === false && isOwnerCandidate
   );
   const unreadCount = inboxItems.filter((i) => !i.read).length;
   const [avatarLoadError, setAvatarLoadError] = useState(false);
@@ -190,9 +186,7 @@ export const MorePage: React.FC = () => {
             className="bg-[var(--danger-tint)] border-[var(--danger)] text-[var(--danger)] text-xs font-semibold leading-relaxed space-y-2"
           >
             <p>
-              {isOwnerCandidate
-                ? 'بريدك الإلكتروني غير موثّق بعد. افتح رابط التفعيل المرسل إلى بريدك (تحقق من الرسائل غير المرغوب فيها Spam) لتفعيل صلاحيات المالك والمزامنة السحابية.'
-                : 'بريدك الإلكتروني غير موثّق بعد. افتح رابط التفعيل المرسل إلى بريدك (تحقق من الرسائل غير المرغوب فيها Spam) لتفعيل صلاحيات الاستوديو والمزامنة السحابية.'}
+              بريدك الإلكتروني غير موثّق بعد. افتح رابط التفعيل المرسل إلى بريدك (تحقق من الرسائل غير المرغوب فيها Spam) لتفعيل صلاحيات المالك والمزامنة السحابية.
             </p>
             <div className="flex flex-wrap gap-2">
               <Button

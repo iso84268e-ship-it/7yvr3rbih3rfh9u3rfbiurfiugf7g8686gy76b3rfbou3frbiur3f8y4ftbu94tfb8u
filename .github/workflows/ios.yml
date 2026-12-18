@@ -34,24 +34,35 @@ jobs:
       - name: Build Unsigned Archive & IPA
         working-directory: ios/App
         run: |
-          xcodebuild -resolvePackageDependencies -project App.xcodeproj -scheme App -skipPackagePluginValidation
+          XCODE_FLAG="-project App.xcodeproj"
+          if [ -d "App.xcworkspace" ]; then
+            XCODE_FLAG="-workspace App.xcworkspace"
+          fi
+          rm -rf build
+          xcodebuild -resolvePackageDependencies $XCODE_FLAG -scheme App -skipPackagePluginValidation -skipMacroValidation
           xcodebuild \
-            -project App.xcodeproj \
+            $XCODE_FLAG \
             -scheme App \
             -configuration Release \
             -sdk iphoneos \
             -destination 'generic/platform=iOS' \
             -archivePath "$PWD/build/App.xcarchive" \
             -skipPackagePluginValidation \
+            -skipMacroValidation \
             archive \
             CODE_SIGNING_ALLOWED=NO \
             CODE_SIGNING_REQUIRED=NO \
             CODE_SIGN_IDENTITY="" \
             DEVELOPMENT_TEAM="" \
             PROVISIONING_PROFILE_SPECIFIER=""
+          ls -la build/App.xcarchive/Products/Applications
           mkdir -p build/Payload
           cp -R build/App.xcarchive/Products/Applications/*.app build/Payload/
-          (cd build && zip -r FareedHusseinQuran-unsigned.ipa Payload)
+          if ! ls build/Payload/*.app >/dev/null 2>&1; then
+            echo "::error::No .app bundle found in App.xcarchive"
+            exit 1
+          fi
+          (cd build && zip -ry FareedHusseinQuran-unsigned.ipa Payload)
       - uses: actions/upload-artifact@v4
         with:
           name: ios-packages

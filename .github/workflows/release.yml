@@ -63,7 +63,8 @@ jobs:
           if [ -x "$SDKMANAGER" ]; then
             set +o pipefail
             yes | "$SDKMANAGER" --licenses > /dev/null 2>&1 || true
-            "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" "platforms;android-36" "build-tools;36.0.0" "platforms;android-35" "build-tools;35.0.0" || true
+            "$SDKMANAGER" "platforms;android-36" "build-tools;36.0.0" "platforms;android-35" "build-tools;35.0.0" || true
+            "$SDKMANAGER" "platforms;android-37" "build-tools;37.0.0" || "$SDKMANAGER" "platforms;android-37.0" "build-tools;37.0.0" || true
           fi
           npm install --no-save --legacy-peer-deps @capacitor/cli@^9.2.0 @capacitor/android@^9.2.0 @capacitor/assets@^4.0.0
           rm -rf android
@@ -120,7 +121,9 @@ jobs:
       - name: Enable Windows long paths before checkout
         if: matrix.platform == 'windows-latest'
         shell: pwsh
-        run: git config --system core.longpaths true
+        run: |
+          git config --system core.longpaths true
+          try { Set-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name "LongPathsEnabled" -Value 1 -Type DWord -Force } catch { Write-Warning $_ }
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
@@ -133,6 +136,17 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
         with:
           targets: ${{ matrix.rust_targets }}
+      - name: Configure short Cargo target dir on Windows
+        if: matrix.platform == 'windows-latest'
+        shell: bash
+        run: |
+          if [ -d /d ]; then
+            mkdir -p /d/t
+            echo "CARGO_TARGET_DIR=D:/t" >> "$GITHUB_ENV"
+          else
+            mkdir -p /c/t
+            echo "CARGO_TARGET_DIR=C:/t" >> "$GITHUB_ENV"
+          fi
       - shell: bash
         env:
           CI: 'true'
@@ -141,19 +155,37 @@ jobs:
         run: |
           npm install --legacy-peer-deps
           npm install --no-save --legacy-peer-deps @tauri-apps/cli@^2
-          npx tauri build --ci --target ${{ matrix.tauri_target }} --bundles ${{ matrix.bundles }}
+          if [ -n "${CARGO_TARGET_DIR:-}" ]; then
+            BUNDLE_DIR="${CARGO_TARGET_DIR}/${{ matrix.tauri_target }}/release/bundle"
+          else
+            BUNDLE_DIR="src-tauri/target/${{ matrix.tauri_target }}/release/bundle"
+          fi
+          if [ "${{ matrix.platform }}" = "macos-latest" ]; then
+            npx tauri build --ci --target ${{ matrix.tauri_target }} --bundles ${{ matrix.bundles }} || {
+              echo "::warning::Retrying macOS Tauri build once (handles transient hdiutil Resource busy errors)..."
+              sleep 8
+              npx tauri build --ci --target ${{ matrix.tauri_target }} --bundles ${{ matrix.bundles }}
+            }
+          else
+            npx tauri build --ci --target ${{ matrix.tauri_target }} --bundles ${{ matrix.bundles }}
+          fi
+          if [ ! -d "$BUNDLE_DIR" ]; then
+            echo "::error::Bundle directory not found: $BUNDLE_DIR"
+            exit 1
+          fi
           mkdir -p release-files
-          BUNDLE_DIR="src-tauri/target/${{ matrix.tauri_target }}/release/bundle"
           find "$BUNDLE_DIR" -maxdepth 3 -type f \( -name "*.exe" -o -name "*.msi" -o -name "*.dmg" -o -name "*.deb" -o -name "*.AppImage" \) -exec cp {} release-files/ \;
           if [ "${{ matrix.platform }}" = "macos-latest" ] && [ -d "$BUNDLE_DIR/macos" ]; then
             for app in "$BUNDLE_DIR/macos"/*.app; do
-              [ -d "$app" ] && (cd "$BUNDLE_DIR/macos" && zip -r "$GITHUB_WORKSPACE/release-files/$(basename "$app" .app)-macos.zip" "$(basename "$app")")
+              [ -d "$app" ] && (cd "$BUNDLE_DIR/macos" && zip -ry "$GITHUB_WORKSPACE/release-files/$(basename "$app" .app)-macos.zip" "$(basename "$app")")
             done
           fi
+          ls -lh release-files/
       - uses: actions/upload-artifact@v4
         with:
           name: release-${{ matrix.label }}
           path: release-files/*
+          if-no-files-found: error
 
   publish-release:
     needs: [web, android, desktop]

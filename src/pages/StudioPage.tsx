@@ -20,8 +20,6 @@ import {
   cacheReciterProfile,
   collection,
   db,
-  refreshCurrentUserProfile,
-  resendCurrentUserVerification,
   saveReciterProfile,
 } from '../services/firebase';
 import {
@@ -55,15 +53,11 @@ export const StudioPage: React.FC = () => {
   const navigate = useNavigate();
 
   const user = useUserDataStore((s) => s.user);
-  const setUser = useUserDataStore((s) => s.setUser);
   const settings = useUserDataStore((s) => s.settings);
   const recitations = usePlayerStore((s) => s.recitations);
   const reciterProfile = usePlayerStore((s) => s.reciterProfile);
   const setReciterProfile = usePlayerStore((s) => s.setReciterProfile);
   const showToast = useUiStore((s) => s.showToast);
-
-  const [sendingVerify, setSendingVerify] = useState(false);
-  const [refreshingVerify, setRefreshingVerify] = useState(false);
 
   const isAuthorized = user?.role === 'owner' || user?.role === 'reader';
 
@@ -456,64 +450,6 @@ export const StudioPage: React.FC = () => {
       <ScreenHeader title="استوديو القارئ" backTo="/more" />
 
       <div className="max-w-4xl w-full mx-auto px-4 py-4 space-y-5">
-        {user.emailVerified === false && (
-          <Surface
-            variant="default"
-            padding="sm"
-            className="bg-[var(--danger-tint)] border-[var(--danger)] text-[var(--danger)] text-xs font-semibold leading-relaxed space-y-2"
-          >
-            <p>
-              بريدك الإلكتروني غير موثّق حاليًا. تشترط قواعد الأمان توثيق البريد (أو الدخول عبر Google) للسماح برفع التلاوات وحفظ التعديلات في السحابة.
-            </p>
-            <div className="flex flex-wrap gap-2">
-              <Button
-                size="sm"
-                variant="secondary"
-                loading={sendingVerify}
-                onClick={async () => {
-                  setSendingVerify(true);
-                  try {
-                    await resendCurrentUserVerification();
-                    showToast('تم إرسال رابط التوثيق إلى بريدك الإلكتروني.', 'success');
-                  } catch {
-                    showToast('تعذر إرسال رابط التوثيق حاليًا، يرجى المحاولة لاحقًا.', 'warning');
-                  } finally {
-                    setSendingVerify(false);
-                  }
-                }}
-              >
-                إعادة إرسال رابط التوثيق
-              </Button>
-              <Button
-                size="sm"
-                variant="ghost"
-                loading={refreshingVerify}
-                onClick={async () => {
-                  setRefreshingVerify(true);
-                  try {
-                    const refreshed = await refreshCurrentUserProfile();
-                    if (refreshed) {
-                      setUser(refreshed);
-                      showToast(
-                        refreshed.emailVerified
-                          ? 'تم التحقق من توثيق البريد بنجاح.'
-                          : 'البريد لم يُوثّق بعد؛ افتح رابط التحقق في بريدك أولًا.',
-                        refreshed.emailVerified ? 'success' : 'info'
-                      );
-                    }
-                  } catch {
-                    showToast('تعذر تحديث حالة الحساب حاليًا.', 'warning');
-                  } finally {
-                    setRefreshingVerify(false);
-                  }
-                }}
-              >
-                تحديث الحالة
-              </Button>
-            </div>
-          </Surface>
-        )}
-
         <Segmented
           fullWidth
           ariaLabel="أقسام الاستوديو"

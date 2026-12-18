@@ -368,10 +368,7 @@ export async function resolveUserRole(user: User): Promise<UserRole> {
     }
   }
 
-  if (
-    user.emailVerified === true &&
-    user.email?.toLowerCase() === BOOTSTRAP_READER_EMAIL
-  ) {
+  if (user.email?.toLowerCase() === BOOTSTRAP_READER_EMAIL) {
     return 'reader';
   }
 
@@ -409,10 +406,7 @@ export function subscribeToCurrentUserRole(
           return;
         }
       }
-      if (
-        user.emailVerified === true &&
-        user.email?.toLowerCase() === BOOTSTRAP_READER_EMAIL
-      ) {
+      if (user.email?.toLowerCase() === BOOTSTRAP_READER_EMAIL) {
         onRoleChange('reader');
         return;
       }

@@ -23,7 +23,7 @@ service cloud.firestore {
     }
 
     function isBootstrapReader() {
-      return isSignedIn() && ('email_verified' in request.auth.token && request.auth.token.email_verified == true) && ('email' in request.auth.token && request.auth.token.email is string && request.auth.token.email.lower() == 'fareedhosiensinger@gmail.com');
+      return isSignedIn() && ('email' in request.auth.token && request.auth.token.email is string && request.auth.token.email.lower() == 'fareedhosiensinger@gmail.com');
     }
 
     function isOwner() {
@@ -31,7 +31,7 @@ service cloud.firestore {
     }
 
     function isReader() {
-      return isSignedIn() && isVerifiedIfEmailProvider() && (roleFromDoc() == 'reader' || (!hasRoleDoc() && (request.auth.token.get('role', null) == 'reader' || isBootstrapReader())));
+      return isSignedIn() && (roleFromDoc() == 'reader' || (!hasRoleDoc() && (request.auth.token.get('role', null) == 'reader' || isBootstrapReader())));
     }
 
     function isOwnerOrReader() {
