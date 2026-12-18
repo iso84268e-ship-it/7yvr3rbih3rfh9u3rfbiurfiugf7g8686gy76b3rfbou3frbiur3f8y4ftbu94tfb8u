@@ -60,6 +60,7 @@ describe('Android In-Place Update, Maximum Device Compatibility & Portrait Icon 
     expect(patched).toContain('multiDexEnabled true');
     expect(patched).toContain("abiFilters 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'");
     expect(patched).toContain('enable false');
+    expect(patched).toContain('useLegacyPackaging true');
     expect(patched).toContain('enableV1Signing true');
     expect(patched).toContain('enableV2Signing true');
     expect(patched).toContain('enableV3Signing true');
@@ -73,7 +74,7 @@ describe('Android In-Place Update, Maximum Device Compatibility & Portrait Icon 
     const manifest = patchAndroidManifest(SAMPLE_MANIFEST);
     expect(manifest).toContain('android:installLocation="auto"');
     expect(manifest).toContain('android:allowBackup="true"');
-    expect(manifest).toContain('android:extractNativeLibs="true"');
+    expect(manifest).not.toContain('android:extractNativeLibs');
     expect(manifest).toContain('android.hardware.sensor.compass');
     expect(manifest).toContain('android:required="false"');
   });

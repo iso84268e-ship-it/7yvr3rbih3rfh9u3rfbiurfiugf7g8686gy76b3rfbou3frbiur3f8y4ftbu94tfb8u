@@ -80,6 +80,12 @@ export function patchBuildGradle(gradleContent, options) {
       `splits {\n        abi {\n            enable false\n        }\n    }\n\n    $1`
     );
   }
+  if (!next.includes('useLegacyPackaging')) {
+    next = next.replace(
+      /(buildTypes\s*\{)/,
+      `packaging {\n        jniLibs {\n            useLegacyPackaging true\n        }\n    }\n\n    $1`
+    );
+  }
 
   // Configure persistent release signing with V1+V2+V3 so ALL Android versions install updates seamlessly
   if (enableReleaseSigning) {
@@ -133,8 +139,8 @@ export function patchVariablesGradle(varsContent) {
 /**
  * Ensures maximum hardware/storage compatibility in `AndroidManifest.xml`:
  *  - `android:installLocation="auto"` for low-storage phones
- *  - `android:extractNativeLibs="true"` for older Android installers
  *  - `android:allowBackup="true"` to keep user data across updates
+ *  - Strips legacy `android:extractNativeLibs` (AGP 9 requires `packaging.jniLibs.useLegacyPackaging` in build.gradle)
  *  - Marks optional sensors/hardware as `required="false"` so budget phones aren't blocked
  */
 export function patchAndroidManifest(manifestContent) {
@@ -151,12 +157,7 @@ export function patchAndroidManifest(manifestContent) {
     next = next.replace('android:allowBackup="false"', 'android:allowBackup="true"');
   }
 
-  if (!next.includes('android:extractNativeLibs=')) {
-    next = next.replace(
-      /<application\b/,
-      '<application android:extractNativeLibs="true"'
-    );
-  }
+  next = next.replace(/\s+android:extractNativeLibs="[^"]*"/g, '');
 
   const optionalFeatures = [
     'android.hardware.sensor.compass',
